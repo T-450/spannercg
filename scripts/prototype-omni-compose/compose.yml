@@ -1,0 +1,51 @@
+# PROTOTYPE - throwaway. Question: can SpannerCG and Spanner Omni run as
+# containers on one machine, with no Google Cloud project?
+#
+# Every SpannerCG container joins Omni's network namespace, because SpannerCG
+# only accepts loopback Omni endpoints (src/db/connection-profile.ts).
+name: spannercg-proto
+
+x-spannercg: &spannercg
+  image: spannercg:proto
+  network_mode: "service:omni"
+  volumes:
+    - config:/config
+
+services:
+  omni:
+    image: us-docker.pkg.dev/spanner-omni/images/spanner-omni:2026.r4-lts.1
+    command: start-single-server
+    cpus: 4
+    volumes:
+      - omni-data:/spanner
+    ports:
+      # Dashboard, this machine only. Published here because this service owns
+      # the shared network namespace. 7318 is the forwarder in dashboard.cjs.
+      - "127.0.0.1:${DASHBOARD_PORT:-7317}:7318"
+
+  # One-shot: wait for Omni, create the catalog, save the connection config.
+  setup:
+    <<: *spannercg
+    build:
+      context: ../..
+      dockerfile: scripts/prototype-omni-compose/Dockerfile
+    entrypoint: ["sh", "-c"]
+    command: ["node /app/proto/wait-for-omni.cjs && node --liftoff-only /app/dist/bin/codegraph.js setup --backend omni"]
+    depends_on: [omni]
+
+  dashboard:
+    <<: *spannercg
+    entrypoint: ["node", "/app/proto/dashboard.cjs"]
+    init: true
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  # `docker compose run` target for index / repos / explore / serve --mcp.
+  cli:
+    <<: *spannercg
+    profiles: [cli]
+
+volumes:
+  omni-data:
+  config:
