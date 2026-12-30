@@ -222,7 +222,7 @@ describe('getGlyphs', () => {
   });
 
   it('returns Unicode glyphs on macOS', () => {
-    withEnv({ SPANNERCG_ASCII: undefined, SPANNERCG_UNICODE: undefined }, () => {
+    withEnv({ SPANNERCG_ASCII: undefined, SPANNERCG_UNICODE: undefined, TERM: undefined }, () => {
       setPlatform('darwin');
       const g = getGlyphs();
       expect(g).toBe(UNICODE_GLYPHS);
